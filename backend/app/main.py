@@ -7,7 +7,16 @@ from app import models
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-from app.schemas import UserCreate, UserResponse, UserLogin, Token
+from app.schemas import (
+    UserCreate,
+    UserResponse,
+    UserLogin,
+    Token,
+    RecipeCreate,
+    RecipeUpdate,
+    RecipeResponse
+)
+
 from app.auth import (
     hash_password,
     verify_password,
@@ -29,7 +38,7 @@ def get_current_user(
     db: Session = Depends(get_db)
 ):
     token = credentials.credentials
-    
+
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Не удалось проверить токен",
@@ -156,3 +165,93 @@ def get_me(
     current_user: models.User = Depends(get_current_user)
 ):
     return current_user
+
+@app.get("/api/recipes", response_model=list[RecipeResponse])
+def get_recipes(
+    db: Session = Depends(get_db)
+):
+    recipes = db.query(models.Recipe).all()
+    return recipes
+
+@app.post("/api/recipes", response_model=RecipeResponse)
+def create_recipe(
+    recipe: RecipeCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    new_recipe = models.Recipe(
+        title=recipe.title,
+        description=recipe.description,
+        ingredients=recipe.ingredients,
+        instructions=recipe.instructions,
+        cooking_time=recipe.cooking_time,
+        difficulty=recipe.difficulty,
+        image=recipe.image,
+        owner_id=current_user.id
+    )
+
+    db.add(new_recipe)
+    db.commit()
+    db.refresh(new_recipe)
+
+    return new_recipe
+
+@app.put("/api/recipes/{recipe_id}", response_model=RecipeResponse)
+def update_recipe(
+    recipe_id: int,
+    recipe_data: RecipeUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    recipe = db.query(models.Recipe).filter(
+        models.Recipe.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Рецепт не найден"
+        )
+
+    if recipe.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Вы не можете редактировать чужой рецепт"
+        )
+
+    update_data = recipe_data.model_dump(exclude_unset=True)
+
+    for key, value in update_data.items():
+        setattr(recipe, key, value)
+
+    db.commit()
+    db.refresh(recipe)
+
+    return recipe
+
+@app.delete("/api/recipes/{recipe_id}")
+def delete_recipe(
+    recipe_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    recipe = db.query(models.Recipe).filter(
+        models.Recipe.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Рецепт не найден"
+        )
+
+    if recipe.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Вы не можете удалить чужой рецепт"
+        )
+
+    db.delete(recipe)
+    db.commit()
+
+    return {"message": "Рецепт успешно удалён"}

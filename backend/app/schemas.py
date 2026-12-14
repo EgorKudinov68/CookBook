@@ -33,6 +33,14 @@ class RecipeCreate(BaseModel):
     difficulty: Optional[str] = None
     image: Optional[str] = None
 
+class RecipeUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    ingredients: Optional[str] = None
+    instructions: Optional[str] = None
+    cooking_time: Optional[int] = None
+    difficulty: Optional[str] = None
+    image: Optional[str] = None
 
 class RecipeResponse(BaseModel):
     id: int

@@ -272,3 +272,79 @@ def delete_recipe(
     db.commit()
 
     return {"message": "Рецепт успешно удалён"}
+
+
+@app.get("/api/favorites", response_model=list[int])
+def get_favorites(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    favorites = db.query(models.Favorite).filter(
+        models.Favorite.user_id == current_user.id
+    ).all()
+
+    return [favorite.recipe_id for favorite in favorites]
+
+
+@app.post("/api/favorites/{recipe_id}")
+def add_favorite(
+    recipe_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    recipe = db.query(models.Recipe).filter(
+        models.Recipe.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Рецепт не найден"
+        )
+
+    existing_favorite = db.query(models.Favorite).filter(
+        models.Favorite.user_id == current_user.id,
+        models.Favorite.recipe_id == recipe_id
+    ).first()
+
+    if existing_favorite:
+        return {"message": "Рецепт уже находится в избранном"}
+
+    new_favorite = models.Favorite(
+        user_id=current_user.id,
+        recipe_id=recipe_id
+    )
+
+    db.add(new_favorite)
+    db.commit()
+
+    return {
+        "message": "Рецепт добавлен в избранное",
+        "recipe_id": recipe_id
+    }
+
+
+@app.delete("/api/favorites/{recipe_id}")
+def remove_favorite(
+    recipe_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    favorite = db.query(models.Favorite).filter(
+        models.Favorite.user_id == current_user.id,
+        models.Favorite.recipe_id == recipe_id
+    ).first()
+
+    if not favorite:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Рецепт не найден в избранном"
+        )
+
+    db.delete(favorite)
+    db.commit()
+
+    return {
+        "message": "Рецепт удалён из избранного",
+        "recipe_id": recipe_id
+    }

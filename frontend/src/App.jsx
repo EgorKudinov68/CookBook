@@ -54,7 +54,7 @@ function App() {
       <Header />
 
       <Routes>
-        
+
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -69,7 +69,14 @@ function App() {
           }
         />
 
-        <Route path="/favorites" element={<FavoritesPage />} />
+        <Route
+          path="/favorites"
+          element={
+            <ProtectedRoute>
+              <FavoritesPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           path="/profile"

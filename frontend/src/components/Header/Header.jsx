@@ -1,14 +1,17 @@
-import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import { clearFavorites } from '../../features/favorites/favoritesSlice';
 import './Header.css';
 
 function Header() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const dispatch = useDispatch();
 
   const isLoggedIn = Boolean(localStorage.getItem('token'));
 
   function handleLogout() {
     localStorage.removeItem('token');
+    dispatch(clearFavorites());
     navigate('/login');
   }
 

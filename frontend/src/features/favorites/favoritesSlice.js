@@ -1,45 +1,94 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import api from '../../services/api';
 
-function loadFavorites() {
-  try {
-    const savedFavorites = localStorage.getItem('favorites');
 
-    if (!savedFavorites) {
-      return [];
+export const fetchFavorites = createAsyncThunk(
+  'favorites/fetchFavorites',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await api.get('/api/favorites');
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data?.detail || 'Не удалось загрузить избранное'
+      );
     }
-
-    const parsedFavorites = JSON.parse(savedFavorites);
-
-    return Array.isArray(parsedFavorites) ? parsedFavorites : [];
-  } catch (error) {
-    console.error('Ошибка загрузки избранного:', error);
-    return [];
   }
-}
+);
+
+
+export const toggleFavorite = createAsyncThunk(
+  'favorites/toggleFavorite',
+  async (recipeId, { getState, rejectWithValue }) => {
+    try {
+      const favorites = getState().favorites.items;
+      const isFavorite = favorites.includes(recipeId);
+
+      if (isFavorite) {
+        await api.delete(`/api/favorites/${recipeId}`);
+      } else {
+        await api.post(`/api/favorites/${recipeId}`);
+      }
+
+      return {
+        recipeId,
+        isFavorite: !isFavorite,
+      };
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data?.detail || 'Не удалось изменить избранное'
+      );
+    }
+  }
+);
 
 const favoritesSlice = createSlice({
   name: 'favorites',
-
-  initialState: {
-    items: loadFavorites(),
+  initialState: { items: [], loading: false, error: null },
+  reducers: {
+    clearFavorites: (state) => {
+      state.items = [];
+      state.error = null;
+    },
   },
 
-  reducers: {
-    toggleFavorite: (state, action) => {
-      const id = action.payload;
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchFavorites.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchFavorites.fulfilled, (state, action) => {
+        state.loading = false;
+        state.items = action.payload;
+      })
+      .addCase(fetchFavorites.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
 
-      if (state.items.includes(id)) {
-        state.items = state.items.filter(
-          (favoriteId) => favoriteId !== id
-        );
-      } else {
-        state.items.push(id);
-      }
-    },
+      .addCase(toggleFavorite.fulfilled, (state, action) => {
+        const { recipeId, isFavorite } = action.payload;
+
+        if (isFavorite) {
+          if (!state.items.includes(recipeId)) {
+            state.items.push(recipeId);
+          }
+        } else {
+          state.items = state.items.filter(
+            (id) => id !== recipeId
+          );
+        }
+      })
+      .addCase(toggleFavorite.rejected, (state, action) => {
+        state.error = action.payload;
+      });
   },
 });
 
-export const { toggleFavorite } = favoritesSlice.actions;
+export const { clearFavorites } = favoritesSlice.actions;
 
 export default favoritesSlice.reducer;
+
+
 

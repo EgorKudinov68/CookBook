@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { toggleFavorite } from '../features/favorites/favoritesSlice';
+import { toggleFavorite, fetchFavorites } from '../features/favorites/favoritesSlice';
 import './HomePage.css';
 import RecipeCard from '../components/RecipeCard/RecipeCard';
 import { getRecipes } from '../services/recipeService';
@@ -28,7 +28,6 @@ function HomePage() {
 
         const data = await getRecipes();
 
-        // Приводим данные Backend к формату Frontend
         const normalizedRecipes = data.map((recipe) => ({
           ...recipe,
           time: recipe.cooking_time,
@@ -45,6 +44,14 @@ function HomePage() {
 
     loadRecipes();
   }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+
+    if (token) {
+      dispatch(fetchFavorites());
+    }
+  }, [dispatch]);
 
   function handleSearch(event) {
     event.preventDefault();

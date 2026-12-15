@@ -1,7 +1,14 @@
+import { useEffect, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { toggleFavorite } from '../features/favorites/favoritesSlice';
-import { recipes as initialRecipes } from '../features/recipes/recipesData';
+
+import {
+  fetchFavorites,
+  toggleFavorite,
+} from '../features/favorites/favoritesSlice';
+
 import RecipeCard from '../components/RecipeCard/RecipeCard';
+import { getRecipes } from '../services/recipeService';
+
 import './HomePage.css';
 
 function FavoritesPage() {
@@ -11,25 +18,54 @@ function FavoritesPage() {
     (state) => state.favorites.items
   );
 
-  let customRecipes = [];
-
-  try {
-    customRecipes = JSON.parse(
-      localStorage.getItem('customRecipes') || '[]'
-    );
-  } catch (error) {
-    console.error('Ошибка загрузки рецептов:', error);
-  }
-
-  const allRecipes = [...initialRecipes, ...customRecipes];
-
-  const favoriteRecipes = allRecipes.filter((recipe) =>
-    favorites.includes(recipe.id)
+  const favoritesLoading = useSelector(
+    (state) => state.favorites.loading
   );
+
+  const favoritesError = useSelector(
+    (state) => state.favorites.error
+  );
+
+  const [recipes, setRecipes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    dispatch(fetchFavorites());
+
+    async function loadRecipes() {
+      try {
+        setLoading(true);
+        setError('');
+
+        const data = await getRecipes();
+
+        const normalizedRecipes = data.map((recipe) => ({
+          ...recipe,
+          time: recipe.cooking_time,
+        }));
+
+        setRecipes(normalizedRecipes);
+      } catch (error) {
+        console.error('Ошибка загрузки рецептов:', error);
+        setError('Не удалось загрузить рецепты.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadRecipes();
+  }, [dispatch]);
 
   function handleToggleFavorite(id) {
     dispatch(toggleFavorite(id));
   }
+
+  const favoriteRecipes = recipes.filter((recipe) =>
+    favorites.some(
+      (favoriteId) => String(favoriteId) === String(recipe.id)
+    )
+  );
 
   return (
     <main className="app-main">
@@ -41,7 +77,13 @@ function FavoritesPage() {
           </div>
         </div>
 
-        {favoriteRecipes.length > 0 ? (
+        {loading || favoritesLoading ? (
+          <p>Загружаем избранное...</p>
+        ) : error || favoritesError ? (
+          <div className="recipes-placeholder">
+            <p>{error || favoritesError}</p>
+          </div>
+        ) : favoriteRecipes.length > 0 ? (
           <div className="recipes-grid">
             {favoriteRecipes.map((recipe) => (
               <RecipeCard
@@ -54,7 +96,7 @@ function FavoritesPage() {
           </div>
         ) : (
           <div className="recipes-placeholder">
-            <span>❤️</span>
+            <span>♥</span>
             <p>
               Пока здесь нет избранных рецептов.
               Добавь понравившиеся блюда!
@@ -67,4 +109,6 @@ function FavoritesPage() {
 }
 
 export default FavoritesPage;
+
+
 

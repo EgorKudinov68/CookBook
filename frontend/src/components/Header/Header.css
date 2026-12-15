@@ -120,3 +120,23 @@
 .header-add-recipe:hover {
   background-color: #c96332;
 }
+
+.header-logout {
+  padding: 10px 19px;
+  border: 1px solid #ed8735;
+  border-radius: 9px;
+  background-color: #ffffff;
+  color: #ed8735;
+
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  transition: all 0.2s ease;
+}
+
+.header-logout:hover {
+  background-color: #ed8735;
+  color: #ffffff;
+}
+

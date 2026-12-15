@@ -173,6 +173,23 @@ def get_recipes(
     recipes = db.query(models.Recipe).all()
     return recipes
 
+@app.get("/api/recipes/{recipe_id}", response_model=RecipeResponse)
+def get_recipe(
+    recipe_id: int,
+    db: Session = Depends(get_db)
+):
+    recipe = db.query(models.Recipe).filter(
+        models.Recipe.id == recipe_id
+    ).first()
+
+    if not recipe:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Рецепт не найден"
+        )
+
+    return recipe
+
 @app.post("/api/recipes", response_model=RecipeResponse)
 def create_recipe(
     recipe: RecipeCreate,

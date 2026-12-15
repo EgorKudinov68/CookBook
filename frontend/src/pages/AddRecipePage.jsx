@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { recipes as initialRecipes } from '../features/recipes/recipesData';
+import { createRecipe } from '../services/recipeService';
 import './AddRecipePage.css';
 
 function AddRecipePage() {
@@ -34,33 +34,41 @@ function AddRecipePage() {
     setSteps(steps.filter((_, i) => i !== index));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
-    const savedRecipes = JSON.parse(
-      localStorage.getItem('customRecipes') || '[]'
-    );
-
-    const allRecipes = [...initialRecipes, ...savedRecipes];
-
     const newRecipe = {
-      id: Date.now(),
       title: title.trim(),
       description: description.trim(),
-      image: image.trim() || '/images/recipe-placeholder.jpg',
-      rating: 5.0,
-      time: Number(time),
+      ingredients: ingredients
+        .filter(item => item.trim())
+        .join('\n'),
+      instructions: steps
+        .filter(item => item.trim())
+        .join('\n'),
+      cooking_time: Number(time),
       difficulty,
-      ingredients: ingredients.filter(item => item.trim()),
-      steps: steps.filter(item => item.trim())
+      image: image.trim() || '/images/recipe-placeholder.jpg',
     };
 
-    localStorage.setItem(
-      'customRecipes',
-      JSON.stringify([...savedRecipes, newRecipe])
-    );
+    try {
+      await createRecipe(newRecipe);
 
-    navigate('/');
+      alert('Рецепт успешно сохранён!');
+      navigate('/');
+    } catch (error) {
+      console.error('Ошибка при сохранении рецепта:', error);
+
+      if (error.response?.status === 401) {
+        alert('Для добавления рецепта необходимо войти в аккаунт.');
+        navigate('/login');
+      } else {
+        alert(
+          error.response?.data?.detail ||
+          'Не удалось сохранить рецепт. Попробуйте ещё раз.'
+        );
+      }
+    }
   }
 
   return (
@@ -103,7 +111,7 @@ function AddRecipePage() {
           <label htmlFor="image">Ссылка на фотографию</label>
           <input
             id="image"
-            type="url"
+            type="text"
             value={image}
             onChange={(event) => setImage(event.target.value)}
             placeholder="https://example.com/image.jpg"

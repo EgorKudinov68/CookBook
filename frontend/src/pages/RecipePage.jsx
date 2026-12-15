@@ -1,61 +1,89 @@
-import { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { recipes as initialRecipes } from '../features/recipes/recipesData';
+
+import { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import {
+  getRecipeById,
+  updateRecipe,
+  deleteRecipe
+} from '../services/recipeService';
 import './RecipePage.css';
 import './AddRecipePage.css';
 
+function parseList(value) {
+  if (Array.isArray(value)) {
+    return value;
+  }
+
+  if (!value) {
+    return [];
+  }
+
+  return value
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function RecipeEditForm({ recipe, onSave, onCancel }) {
-  const [title, setTitle] = useState(recipe.title);
-  const [description, setDescription] = useState(recipe.description);
+  const [title, setTitle] = useState(recipe.title || '');
+  const [description, setDescription] = useState(recipe.description || '');
   const [image, setImage] = useState(recipe.image || '');
-  const [time, setTime] = useState(String(recipe.time));
-  const [difficulty, setDifficulty] = useState(recipe.difficulty);
+  const [time, setTime] = useState(String(recipe.cooking_time || ''));
+  const [difficulty, setDifficulty] = useState(recipe.difficulty || 'easy');
+
   const [ingredients, setIngredients] = useState(
-    recipe.ingredients?.length ? recipe.ingredients : ['']
+    parseList(recipe.ingredients).length
+      ? parseList(recipe.ingredients)
+      : ['']
   );
+
   const [steps, setSteps] = useState(
-    recipe.steps?.length ? recipe.steps : ['']
+    parseList(recipe.instructions).length
+      ? parseList(recipe.instructions)
+      : ['']
   );
 
   function updateList(list, setList, index, value) {
     setList(list.map((item, i) => i === index ? value : item));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
-    if (!title.trim() || !description.trim() || !time ||
+    if (
+      !title.trim() ||
+      !description.trim() ||
+      !time ||
       ingredients.every((item) => !item.trim()) ||
-      steps.every((item) => !item.trim())) {
+      steps.every((item) => !item.trim())
+    ) {
       alert('Заполни все обязательные поля.');
       return;
     }
 
     const updatedRecipe = {
-      ...recipe,
       title: title.trim(),
       description: description.trim(),
       image: image.trim() || '/images/recipe-placeholder.jpg',
-      time: Number(time),
+      cooking_time: Number(time),
       difficulty,
-      ingredients: ingredients.filter((item) => item.trim()),
-      steps: steps.filter((item) => item.trim())
+      ingredients: ingredients.filter((item) => item.trim()).join('\n'),
+      instructions: steps.filter((item) => item.trim()).join('\n')
     };
 
-    const savedRecipes = JSON.parse(
-      localStorage.getItem('customRecipes') || '[]'
-    );
+    try {
+      await updateRecipe(recipe.id, updatedRecipe);
+      alert('Рецепт успешно обновлён!');
+      onSave();
+    } catch (error) {
+      console.error('Ошибка обновления рецепта:', error);
 
-    const updatedRecipes = savedRecipes.map((item) =>
-      String(item.id) === String(recipe.id) ? updatedRecipe : item
-    );
-
-    localStorage.setItem(
-      'customRecipes',
-      JSON.stringify(updatedRecipes)
-    );
-
-    onSave();
+      if (error.response?.status === 403) {
+        alert('Ты не можешь редактировать чужой рецепт.');
+      } else {
+        alert('Не удалось сохранить изменения.');
+      }
+    }
   }
 
   return (
@@ -129,12 +157,7 @@ function RecipeEditForm({ recipe, onSave, onCancel }) {
               type="text"
               value={ingredient}
               onChange={(event) =>
-                updateList(
-                  ingredients,
-                  setIngredients,
-                  index,
-                  event.target.value
-                )
+                updateList(ingredients, setIngredients, index, event.target.value)
               }
               placeholder="Например, Мука — 200 г"
             />
@@ -218,38 +241,50 @@ function RecipeEditForm({ recipe, onSave, onCancel }) {
 
 function RecipePage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [recipe, setRecipe] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  let customRecipes = [];
+  async function loadRecipe() {
+    try {
+      setLoading(true);
+      setError('');
 
-  try {
-    customRecipes = JSON.parse(
-      localStorage.getItem('customRecipes') || '[]'
-    );
-  } catch (error) {
-    console.error('Ошибка загрузки рецептов:', error);
+      const data = await getRecipeById(id);
+      setRecipe(data);
+
+      const token = localStorage.getItem('token');
+
+      if (token) {
+        try {
+          const { data: user } = await (
+            await import('../services/api')
+          ).default.get('/api/me');
+
+          setCurrentUser(user);
+        } catch {
+          setCurrentUser(null);
+        }
+      } else {
+        setCurrentUser(null);
+      }
+    } catch (error) {
+      console.error('Ошибка загрузки рецепта:', error);
+      setError('Не удалось загрузить рецепт.');
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const allRecipes = [...initialRecipes, ...customRecipes];
+  useEffect(() => {
+    loadRecipe();
+  }, [id]);
 
-  const recipe = allRecipes.find(
-    (item) => String(item.id) === id
-  );
-
-  if (!recipe) {
-    return (
-      <main className="recipe-page">
-        <h2>Рецепт не найден</h2>
-        <Link to="/">Вернуться на главную</Link>
-      </main>
-    );
-  }
-
-  const isCustomRecipe = customRecipes.some(
-    (item) => String(item.id) === id
-  );
-
-  function handleDelete() {
+  async function handleDelete() {
     const confirmed = window.confirm(
       `Вы действительно хотите удалить рецепт «${recipe.title}»?`
     );
@@ -258,16 +293,19 @@ function RecipePage() {
       return;
     }
 
-    const updatedRecipes = customRecipes.filter(
-      (item) => String(item.id) !== id
-    );
+    try {
+      await deleteRecipe(recipe.id);
+      alert('Рецепт успешно удалён!');
+      navigate('/');
+    } catch (error) {
+      console.error('Ошибка удаления:', error);
 
-    localStorage.setItem(
-      'customRecipes',
-      JSON.stringify(updatedRecipes)
-    );
-
-    window.location.href = '/';
+      if (error.response?.status === 403) {
+        alert('Ты не можешь удалить чужой рецепт.');
+      } else {
+        alert('Не удалось удалить рецепт.');
+      }
+    }
   }
 
   const difficultyNames = {
@@ -275,6 +313,22 @@ function RecipePage() {
     medium: 'Средняя',
     hard: 'Сложная'
   };
+
+  if (loading) {
+    return <main className="recipe-page"><p>Загружаем рецепт...</p></main>;
+  }
+
+  if (error || !recipe) {
+    return (
+      <main className="recipe-page">
+        <h2>{error || 'Рецепт не найден'}</h2>
+        <Link to="/">Вернуться на главную</Link>
+      </main>
+    );
+  }
+
+  const isOwner =
+    currentUser && Number(currentUser.id) === Number(recipe.owner_id);
 
   return (
     <main className="recipe-page">
@@ -289,7 +343,10 @@ function RecipePage() {
           <RecipeEditForm
             key={recipe.id}
             recipe={recipe}
-            onSave={() => setIsEditing(false)}
+            onSave={async () => {
+              setIsEditing(false);
+              await loadRecipe();
+            }}
             onCancel={() => setIsEditing(false)}
           />
         </>
@@ -297,16 +354,12 @@ function RecipePage() {
         <>
           <section className="recipe-details">
             <img
-              src={recipe.image}
+              src={recipe.image || '/images/recipe-placeholder.jpg'}
               alt={recipe.title}
               className="recipe-details__image"
             />
 
             <div className="recipe-details__content">
-              <div className="recipe-details__rating">
-                ⭐ {recipe.rating}
-              </div>
-
               <h1>{recipe.title}</h1>
 
               <p className="recipe-details__description">
@@ -314,7 +367,7 @@ function RecipePage() {
               </p>
 
               <div className="recipe-details__info">
-                <span>🕒 {recipe.time} минут</span>
+                <span>🕒 {recipe.cooking_time} минут</span>
                 <span>
                   🍴 {difficultyNames[recipe.difficulty] || recipe.difficulty}
                 </span>
@@ -322,7 +375,7 @@ function RecipePage() {
             </div>
           </section>
 
-          {isCustomRecipe && (
+          {isOwner && (
             <div className="edit-recipe-actions">
               <button
                 type="button"
@@ -345,9 +398,9 @@ function RecipePage() {
           <section className="recipe-details__section">
             <h2>Ингредиенты</h2>
 
-            {recipe.ingredients?.length ? (
+            {parseList(recipe.ingredients).length > 0 ? (
               <ul>
-                {recipe.ingredients.map((ingredient, index) => (
+                {parseList(recipe.ingredients).map((ingredient, index) => (
                   <li key={index}>{ingredient}</li>
                 ))}
               </ul>
@@ -359,9 +412,9 @@ function RecipePage() {
           <section className="recipe-details__section">
             <h2>Приготовление</h2>
 
-            {recipe.steps?.length ? (
+            {parseList(recipe.instructions).length > 0 ? (
               <ol>
-                {recipe.steps.map((step, index) => (
+                {parseList(recipe.instructions).map((step, index) => (
                   <li key={index}>{step}</li>
                 ))}
               </ol>
@@ -376,5 +429,6 @@ function RecipePage() {
 }
 
 export default RecipePage;
+
 
 

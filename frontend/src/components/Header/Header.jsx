@@ -1,7 +1,17 @@
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import './Header.css';
 
 function Header() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const isLoggedIn = Boolean(localStorage.getItem('token'));
+
+  function handleLogout() {
+    localStorage.removeItem('token');
+    navigate('/login');
+  }
+
   return (
     <header className="header">
       <div className="header-container">
@@ -20,9 +30,11 @@ function Header() {
             Избранное
           </NavLink>
 
-          <NavLink to="/profile">
-            Мой профиль
-          </NavLink>
+          {isLoggedIn && (
+            <NavLink to="/profile">
+              Мой профиль
+            </NavLink>
+          )}
         </nav>
 
         <div className="header-actions">
@@ -30,13 +42,25 @@ function Header() {
             + Добавить рецепт
           </Link>
 
-          <Link to="/login" className="header-login">
-            Войти
-          </Link>
+          {isLoggedIn ? (
+            <button
+              type="button"
+              className="header-logout"
+              onClick={handleLogout}
+            >
+              Выйти
+            </button>
+          ) : (
+            <>
+              <Link to="/login" className="header-login">
+                Войти
+              </Link>
 
-          <Link to="/register" className="header-register">
-            Регистрация
-          </Link>
+              <Link to="/register" className="header-register">
+                Регистрация
+              </Link>
+            </>
+          )}
         </div>
 
       </div>

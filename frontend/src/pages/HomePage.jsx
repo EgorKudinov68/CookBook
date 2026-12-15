@@ -1,32 +1,50 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { toggleFavorite } from '../features/favorites/favoritesSlice';
 import './HomePage.css';
 import RecipeCard from '../components/RecipeCard/RecipeCard';
-import { recipes as initialRecipes } from '../features/recipes/recipesData';
+import { getRecipes } from '../services/recipeService';
 
 function HomePage() {
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('all');
   const [time, setTime] = useState('all');
 
-  const [customRecipes] = useState(() => {
-    try {
-      const savedRecipes = localStorage.getItem('customRecipes');
-      return savedRecipes ? JSON.parse(savedRecipes) : [];
-    } catch (error) {
-      console.error('Ошибка загрузки рецептов:', error);
-      return [];
-    }
-  });
-
-  const allRecipes = [...initialRecipes, ...customRecipes];
+  const [recipes, setRecipes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const dispatch = useDispatch();
 
   const favorites = useSelector(
     (state) => state.favorites.items
   );
+
+  useEffect(() => {
+    async function loadRecipes() {
+      try {
+        setLoading(true);
+        setError('');
+
+        const data = await getRecipes();
+
+        // Приводим данные Backend к формату Frontend
+        const normalizedRecipes = data.map((recipe) => ({
+          ...recipe,
+          time: recipe.cooking_time,
+        }));
+
+        setRecipes(normalizedRecipes);
+      } catch (error) {
+        console.error('Ошибка загрузки рецептов:', error);
+        setError('Не удалось загрузить рецепты. Проверь работу сервера.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadRecipes();
+  }, []);
 
   function handleSearch(event) {
     event.preventDefault();
@@ -36,15 +54,17 @@ function HomePage() {
     dispatch(toggleFavorite(id));
   }
 
-  const filteredRecipes = allRecipes.filter((recipe) => {
+  const filteredRecipes = recipes.filter((recipe) => {
     const searchText = search.toLowerCase();
 
+    const ingredientsText = Array.isArray(recipe.ingredients)
+      ? recipe.ingredients.join(' ')
+      : recipe.ingredients || '';
+
     const matchesSearch =
-      recipe.title.toLowerCase().includes(searchText) ||
-      recipe.description.toLowerCase().includes(searchText) ||
-      (recipe.ingredients || []).some((ingredient) =>
-        ingredient.toLowerCase().includes(searchText)
-      );
+      (recipe.title || '').toLowerCase().includes(searchText) ||
+      (recipe.description || '').toLowerCase().includes(searchText) ||
+      ingredientsText.toLowerCase().includes(searchText);
 
     const matchesDifficulty =
       difficulty === 'all' || recipe.difficulty === difficulty;
@@ -157,7 +177,13 @@ function HomePage() {
           </div>
         </div>
 
-        {filteredRecipes.length > 0 ? (
+        {loading ? (
+          <p>Загружаем рецепты...</p>
+        ) : error ? (
+          <div className="recipes-placeholder">
+            <p>{error}</p>
+          </div>
+        ) : filteredRecipes.length > 0 ? (
           <div className="recipes-grid">
             {filteredRecipes.map((recipe) => (
               <RecipeCard
@@ -181,5 +207,6 @@ function HomePage() {
 }
 
 export default HomePage;
+
 
 

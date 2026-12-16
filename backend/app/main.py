@@ -11,6 +11,7 @@ from app.schemas import (
     UserCreate,
     UserResponse,
     UserLogin,
+    UserUpdate,
     Token,
     RecipeCreate,
     RecipeUpdate,
@@ -164,6 +165,34 @@ def login_user(
 def get_me(
     current_user: models.User = Depends(get_current_user)
 ):
+    return current_user
+
+@app.put("/api/me", response_model=UserResponse)
+def update_profile(
+    user_data: UserUpdate,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    update_data = user_data.model_dump(exclude_unset=True)
+
+    if "email" in update_data:
+        existing_user = db.query(models.User).filter(
+            models.User.email == update_data["email"],
+            models.User.id != current_user.id
+        ).first()
+
+        if existing_user:
+            raise HTTPException(
+                status_code=400,
+                detail="Пользователь с таким email уже зарегистрирован"
+            )
+
+    for field, value in update_data.items():
+        setattr(current_user, field, value)
+
+    db.commit()
+    db.refresh(current_user)
+
     return current_user
 
 @app.get("/api/recipes", response_model=list[RecipeResponse])
